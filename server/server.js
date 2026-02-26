@@ -3,109 +3,129 @@ const http = require('http');
 const { Server } = require('socket.io');
 const fs = require('fs');
 const path = require('path');
-const bcrypt = require('bcrypt'); // Используем для шифрования паролей
+const bcrypt = require('bcrypt');
 
 const app = express();
 const server = http.createServer(app);
-const io = new Server(server, {
-    cors: { origin: "*" } // Разрешаем подключения для работы через туннели
+const io = new Server(server, { cors: { origin: "*" }, maxHttpBufferSize: 1e7 });
+
+const USERS_FILE = path.join(__dirname, 'users.json');
+const FRIENDS_FILE = path.join(__dirname, 'friends.json');
+const MESSAGES_FILE = path.join(__dirname, 'messages.json');
+
+[USERS_FILE, FRIENDS_FILE, MESSAGES_FILE].forEach(f => {
+    if (!fs.existsSync(f)) fs.writeFileSync(f, f === FRIENDS_FILE ? '{}' : '[]');
 });
 
-// Константы сервера
-const PORT = 3000;
-const LATEST_VERSION = "1.0.0"; // Должно совпадать с CURRENT_VERSION в script.js
+const getData = (f) => JSON.parse(fs.readFileSync(f, 'utf8'));
+const saveData = (f, d) => fs.writeFileSync(f, JSON.stringify(d, null, 2));
 
-// Пути к файлам базы данных
-const USERS_FILE = path.join(__dirname, 'users.json');
-const MESSAGES_FILE = path.join(__dirname, 'messages.json');
-const FRIENDS_FILE = path.join(__dirname, 'friends.json');
+function broadcastUpdateUI(username) {
+    const users = getData(USERS_FILE);
+    const messages = getData(MESSAGES_FILE);
+    const friendsData = getData(FRIENDS_FILE);
+    
+    // Находим данные самого пользователя
+    const me = users.find(u => u.username === username);
+    
+    let chatPartners = new Set();
+    if (friendsData[username]) {
+        friendsData[username].forEach(f => chatPartners.add(f.name));
+    }
 
-// Автоматическое создание файлов, если их нет
-if (!fs.existsSync(USERS_FILE)) fs.writeFileSync(USERS_FILE, JSON.stringify([]));
-if (!fs.existsSync(MESSAGES_FILE)) fs.writeFileSync(MESSAGES_FILE, JSON.stringify([]));
-if (!fs.existsSync(FRIENDS_FILE)) fs.writeFileSync(FRIENDS_FILE, JSON.stringify([]));
-
-// Функции для чтения и записи данных
-const getData = (file) => JSON.parse(fs.readFileSync(file, 'utf8'));
-const saveData = (file, data) => fs.writeFileSync(file, JSON.stringify(data, null, 2));
-
-io.on('connection', (socket) => {
-    console.log('Новое подключение:', socket.id);
-
-    // 1. Проверка версии при подключении
-    socket.on('check_version', (clientVersion) => {
-        if (clientVersion !== LATEST_VERSION) {
-            socket.emit('version_status', { status: 'outdated', latest: LATEST_VERSION });
-        } else {
-            socket.emit('version_status', { status: 'ok' });
-        }
+    messages.forEach(m => {
+        if (m.user === username && m.targetPeer) chatPartners.add(m.targetPeer);
+        if (m.targetPeer === username) chatPartners.add(m.user);
     });
 
-    // 2. Авторизация и Регистрация
+    const chatList = Array.from(chatPartners).map(partnerName => {
+        const u = users.find(user => user.username === partnerName);
+        const roomId = [username, partnerName].sort().join('_');
+        const roomMessages = messages.filter(m => m.roomId === roomId);
+        const lastMsg = roomMessages[roomMessages.length - 1];
+
+        return {
+            username: partnerName,
+            avatar: u ? u.avatar : '',
+            lastText: lastMsg ? lastMsg.text : 'Нет сообщений',
+            lastTime: lastMsg ? lastMsg.time : '',
+            timestamp: lastMsg ? (lastMsg.timestamp || 0) : 0
+        };
+    });
+
+    chatList.sort((a, b) => b.timestamp - a.timestamp);
+
+    io.sockets.sockets.forEach(socket => {
+        if (socket.username === username) {
+            socket.emit('update_ui', { 
+                friends: chatList,
+                myAvatar: me ? me.avatar : '' // Передаем аватар текущего юзера
+            });
+        }
+    });
+}
+
+io.on('connection', (socket) => {
     socket.on('auth', async (data) => {
-        const users = getData(USERS_FILE);
-
+        let users = getData(USERS_FILE);
         if (data.type === 'register') {
-            if (users.find(u => u.username === data.username)) {
-                return socket.emit('auth_error', 'Пользователь уже существует');
-            }
-
-            // Хешируем пароль перед сохранением
-            const hashedPassword = await bcrypt.hash(data.password, 10);
-            const newUser = { 
-                username: data.username, 
-                password: hashedPassword, 
-                avatar: '' 
-            };
-            
-            users.push(newUser);
+            if (users.find(u => u.username === data.username)) return socket.emit('auth_error', 'Ник занят');
+            const hash = await bcrypt.hash(data.password, 10);
+            users.push({ username: data.username, password: hash, avatar: '' });
             saveData(USERS_FILE, users);
-            socket.emit('auth_success', { username: data.username });
-
-        } else if (data.type === 'login') {
+            socket.username = data.username;
+            socket.emit('auth_success', data.username);
+        } else {
             const user = users.find(u => u.username === data.username);
-            
-            // Сравниваем введенный пароль с хешем в базе
             if (user && await bcrypt.compare(data.password, user.password)) {
-                socket.emit('auth_success', { username: user.username, avatar: user.avatar });
+                socket.username = data.username;
+                socket.emit('auth_success', data.username);
             } else {
                 socket.emit('auth_error', 'Неверный логин или пароль');
             }
         }
     });
 
-    // 3. Обработка сообщений
-    socket.on('new_message', (msgData) => {
-        const messages = getData(MESSAGES_FILE);
-        const newMsg = {
-            user: msgData.user,
-            text: msgData.text, 
-            roomId: msgData.roomId, // Важно для разделения чатов
-            time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-        };
-
-        messages.push(newMsg);
-        saveData(MESSAGES_FILE, messages);
-
-        // Рассылаем сообщение в конкретную комнату
-        io.to(msgData.roomId).emit('show_message', newMsg);
+    socket.on('get_ui', (username) => {
+        socket.username = username;
+        broadcastUpdateUI(username);
     });
 
-    // 4. Комнаты и друзья
     socket.on('join_room', (roomId) => {
         socket.join(roomId);
-        // Загружаем историю только этой комнаты
-        const allMsgs = getData(MESSAGES_FILE);
-        const roomMsgs = allMsgs.filter(m => m.roomId === roomId);
-        socket.emit('load_history', roomMsgs);
+        const history = getData(MESSAGES_FILE).filter(m => m.roomId === roomId);
+        socket.emit('load_history', history);
     });
 
-    socket.on('disconnect', () => {
-        console.log('Пользователь отключился');
+    socket.on('new_message', (m) => {
+        const now = new Date();
+        m.timestamp = Date.now();
+        m.time = now.getHours() + ":" + now.getMinutes().toString().padStart(2, '0');
+
+        let msgs = getData(MESSAGES_FILE);
+        msgs.push(m);
+        saveData(MESSAGES_FILE, msgs);
+
+        io.to(m.roomId).emit('show_message', m);
+        broadcastUpdateUI(m.user);
+        if (m.targetPeer) broadcastUpdateUI(m.targetPeer);
+    });
+
+    socket.on('search_user', (name) => {
+        const u = getData(USERS_FILE).find(user => user.username === name);
+        if (u) socket.emit('search_result', { username: u.username, avatar: u.avatar });
+        else socket.emit('search_result', null);
+    });
+
+    socket.on('update_avatar', (data) => {
+        let users = getData(USERS_FILE);
+        const idx = users.findIndex(u => u.username === data.username);
+        if (idx !== -1) {
+            users[idx].avatar = data.avatar;
+            saveData(USERS_FILE, users);
+            broadcastUpdateUI(data.username);
+        }
     });
 });
 
-server.listen(PORT, () => {
-    console.log(`--- MellGram Server v${LATEST_VERSION} ---`);
-    console.log(`Слушает порт: ${PORT}`);
-});
+server.listen(3000, () => console.log('Сервер: http://localhost:3000'));

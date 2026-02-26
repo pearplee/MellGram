@@ -1,34 +1,43 @@
-const { app, BrowserWindow } = require('electron');
-const path = require('path'); // Добавляем модуль path для работы с путями
+const { app, BrowserWindow, ipcMain } = require('electron');
+const path = require('path');
+const { autoUpdater } = require('electron-updater');
 
 function createWindow() {
   const win = new BrowserWindow({
     width: 1000, 
     height: 750,
-    title: "MellGram", // Указываем название вашего мессенджера
-    icon: path.join(__dirname, 'icon.ico'), // Путь к иконке для окна приложения
-    autoHideMenuBar: true, // Скрывает верхнее меню (Файл, Правка и т.д.)
+    title: "MellGram",
+    autoHideMenuBar: true,
     webPreferences: { 
       nodeIntegration: true, 
       contextIsolation: false 
     }
   });
 
-  win.loadFile('index.html'); // Загружаем главный интерфейс
+  win.loadFile('index.html');
 
-  // Если хочешь, чтобы заголовок окна всегда был MellGram и не менялся из index.html
-  win.on('page-title-updated', (e) => e.preventDefault());
+  // Проверка обновлений при запуске
+  win.once('ready-to-show', () => {
+    autoUpdater.checkForUpdatesAndNotify();
+  });
 }
 
-// Запуск приложения
+// Логика обновлений
+autoUpdater.on('update-available', () => {
+  console.log('Доступно обновление...');
+});
+
+autoUpdater.on('update-downloaded', () => {
+  // Когда скачалось — устанавливаем и перезапускаем
+  autoUpdater.quitAndInstall();
+});
+
 app.whenReady().then(createWindow);
 
-// Закрытие приложения на Windows и Linux
 app.on('window-all-closed', () => { 
   if (process.platform !== 'darwin') app.quit(); 
 });
 
-// Активация окна на macOS
 app.on('activate', () => {
   if (BrowserWindow.getAllWindows().length === 0) createWindow();
 });

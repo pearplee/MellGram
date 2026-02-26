@@ -2,99 +2,109 @@
 <html lang="ru">
 <head>
     <meta charset="UTF-8">
-    <title>Messenger 1.0.0</title>
+    <title>MellGram</title>
     <style>
         body { font-family: 'Segoe UI', sans-serif; background: #0e1621; color: white; margin: 0; overflow: hidden; height: 100vh; }
         .hidden { display: none !important; }
+        #status-screen { position: fixed; inset: 0; background: #17212b; z-index: 9999; display: flex; justify-content: center; align-items: center; }
+        #auth-box { width: 300px; position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); background: #17212b; padding: 30px; border-radius: 10px; box-shadow: 0 0 20px rgba(0,0,0,0.5); }
+        input { width: 100%; padding: 12px; margin: 10px 0; background: #242f3d; color: white; border: 1px solid #242f3d; border-radius: 5px; box-sizing: border-box; outline: none; }
+        button { width: 100%; padding: 12px; background: #2b5278; color: white; border: none; border-radius: 5px; cursor: pointer; font-weight: bold; }
+        button:hover { background: #33618d; }
         
-        /* Блокировка */
-        #status-screen { position: fixed; inset: 0; background: #17212b; z-index: 9999; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; }
+        #main-app { display: flex; height: 100vh; }
+        #sidebar { width: 300px; background: #17212b; border-right: 1px solid #0e1621; display: flex; flex-direction: column; }
+        #chat-area { flex: 1; display: flex; flex-direction: column; background: #0e1621; }
         
-        /* Авторизация */
-        #auth-box { width: 300px; margin: auto; background: #17212b; padding: 30px; border-radius: 10px; }
-        input { width: 100%; padding: 10px; margin: 5px 0; background: #242f3d; color: white; border: none; border-radius: 5px; box-sizing: border-box; }
-        button { width: 100%; padding: 10px; background: #2b5278; color: white; border: none; border-radius: 5px; cursor: pointer; font-weight: bold; margin-top: 5px; }
+        .sidebar-header { padding: 15px; border-bottom: 1px solid #0e1621; }
+        #chats-list { flex: 1; overflow-y: auto; }
+        .chat-item { display: flex; align-items: center; padding: 12px 15px; cursor: pointer; border-bottom: 1px solid #0e1621; transition: 0.2s; }
+        .chat-item:hover { background: #242f3d; }
         
-        /* Приложение */
-        #main-app { display: flex; height: 100vh; width: 100vw; }
-        .sidebar { width: 280px; background: #17212b; border-right: 1px solid #000; display: flex; flex-direction: column; }
-        .sidebar-header { padding: 15px; background: #242f3d; display: flex; align-items: center; gap: 10px; cursor: pointer; }
-        .chat-item { padding: 12px; border-bottom: 1px solid #0e1621; cursor: pointer; display: flex; gap: 10px; }
-        .chat-area { flex: 1; display: flex; flex-direction: column; }
-        #chat-window { flex: 1; padding: 20px; overflow-y: auto; background: #0e1621; }
-        .input-area { padding: 15px; background: #17212b; display: flex; gap: 10px; }
+        #chat-window { flex: 1; padding: 20px; overflow-y: auto; display: flex; flex-direction: column; }
+        #msg-controls { padding: 15px; background: #17212b; display: flex; gap: 10px; }
         
-        /* Аватарки */
-        .ava-mini { width: 40px; height: 40px; border-radius: 50%; object-fit: cover; background: #333; }
-        .ava-big { width: 120px; height: 120px; border-radius: 50%; object-fit: cover; border: 3px solid #2b5278; }
+        .modal { position: fixed; inset: 0; background: rgba(0,0,0,0.8); display: flex; justify-content: center; align-items: center; z-index: 1000; }
+        .modal-content { background: #17212b; padding: 25px; border-radius: 10px; width: 320px; text-align: center; }
+        .ava-big { width: 120px; height: 120px; border-radius: 50%; object-fit: cover; border: 3px solid #2b5278; margin-bottom: 10px; background: #242f3d; }
         
-        /* Модалки */
-        .modal { position: fixed; inset: 0; background: rgba(0,0,0,0.8); z-index: 1000; display: flex; justify-content: center; align-items: center; }
-        .modal-content { background: #17212b; padding: 20px; border-radius: 10px; width: 320px; text-align: center; }
-        .friend-row { display: flex; align-items: center; gap: 10px; padding: 8px; background: #242f3d; border-radius: 5px; margin-bottom: 5px; text-align: left; }
+        /* Скрываем стандартный инпут и делаем красивую кнопку */
+        .file-upload-label { display: block; background: #242f3d; padding: 10px; border-radius: 5px; cursor: pointer; margin-top: 10px; font-size: 14px; }
+        .file-upload-label:hover { background: #2d3a4d; }
+        #ava-upload { display: none; }
     </style>
 </head>
 <body>
 
-    <div id="status-screen">
-        <h2 id="status-text">Проверка обновлений...</h2>
-        <button onclick="location.reload()" style="width: 200px;">Повторить</button>
-    </div>
+    <div id="status-screen"><h1>MellGram</h1></div>
 
     <div id="auth-box" class="hidden">
-        <h3>Вход</h3>
-        <input type="text" id="username" placeholder="Логин">
+        <h2 style="text-align: center; margin-top: 0;">Вход</h2>
+        <input type="text" id="username" placeholder="Имя пользователя">
         <input type="password" id="password" placeholder="Пароль">
-        <button onclick="sendAuth('login')">Войти</button>
-        <button onclick="sendAuth('register')" style="background: #444;">Регистрация</button>
+        <button onclick="sendAuth('login')">ВОЙТИ</button>
+        <button onclick="sendAuth('register')" style="background: transparent; margin-top: 10px;">Создать аккаунт</button>
     </div>
 
     <div id="main-app" class="hidden">
-        <div class="sidebar">
-            <div class="sidebar-header" onclick="toggleModal('profile-modal')">
-                <img id="my-avatar-img" class="ava-mini">
-                <span id="my-name-display">Профиль</span>
+        <div id="sidebar">
+            <div class="sidebar-header">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+                    <b id="my-name">MellGram</b>
+                    <button onclick="openProfileModal()" style="width:auto; padding:5px 10px; font-size:12px;">Профиль</button>
+                </div>
+                <div style="display:flex; gap:5px;">
+                    <input type="text" id="search-input" placeholder="Поиск..." style="margin:0; padding:8px;">
+                    <button onclick="searchUser()" style="width:40px; padding:0;">🔍</button>
+                </div>
             </div>
-            <div style="padding: 10px;"><input type="text" id="search-inp" placeholder="Поиск..."><button onclick="findUser()">Найти</button></div>
-            <div id="chat-list"></div>
+            <div id="chats-list"></div>
         </div>
-        <div class="chat-area" id="empty-chat" style="justify-content:center; align-items:center;">Выбери чат</div>
-        <div class="chat-area hidden" id="active-chat">
-            <div style="padding: 15px; background: #17212b; display: flex; justify-content: space-between; cursor: pointer;" onclick="openTargetProfile()">
-                <span id="target-name" style="font-weight: bold;">Чат</span>
-                <button id="friend-btn" onclick="friendAction()" style="width: auto; padding: 5px 10px;"></button>
+
+        <div id="chat-area">
+            <div id="chat-welcome" style="display:flex; flex-direction:column; align-items:center; justify-content:center; height:100%; color:#555;">
+                <h3>Выберите чат, чтобы начать общение</h3>
             </div>
-            <div id="chat-window"></div>
-            <div class="input-area">
-                <input type="text" id="msg-input" placeholder="Сообщение..." onkeypress="if(event.key==='Enter') sendMessage()">
-                <button onclick="sendMessage()" style="width: 60px;">➤</button>
+            
+            <div id="active-chat" class="hidden" style="display:flex; flex-direction:column; height:100%;">
+                <div id="chat-header" style="padding:15px; background:#17212b; display:flex; align-items:center; gap:12px;">
+                    <img id="chat-header-ava" src="" style="width:35px; height:35px; border-radius:50%; object-fit:cover;">
+                    <b id="chat-header-name"></b>
+                </div>
+                <div id="chat-window"></div>
+                <div id="msg-controls">
+                    <input type="text" id="msg-input" placeholder="Напишите сообщение..." onkeypress="if(event.key==='Enter') sendMessage()">
+                    <button onclick="sendMessage()" style="width: 60px;">➤</button>
+                </div>
             </div>
+        </div>
+    </div>
+
+    <div id="search-result-modal" class="modal hidden">
+        <div class="modal-content">
+            <img id="found-user-ava" class="ava-big">
+            <h3 id="found-user-name" style="margin: 10px 0;"></h3>
+            <button onclick="openChatAction()">Написать сообщение</button>
+            <button onclick="toggleModal('search-result-modal')" style="background:#444; margin-top: 15px;">Закрыть</button>
         </div>
     </div>
 
     <div id="profile-modal" class="modal hidden">
         <div class="modal-content">
-            <h3>Настройки</h3>
-            <img id="profile-preview" class="ava-big"><br>
-            <input type="file" id="file-inp" class="hidden" accept="image/*" onchange="uploadAvatar(event)">
-            <button onclick="document.getElementById('file-inp').click()">Сменить фото</button>
-            <h4 style="text-align: left;">Друзья:</h4>
-            <div id="friends-list-content" style="max-height: 150px; overflow-y: auto;"></div>
-            <button onclick="toggleModal('profile-modal')" style="background: #444; margin-top: 10px;">Закрыть</button>
+            <h3>Ваш профиль</h3>
+            <img id="profile-preview" class="ava-big">
+            <div id="profile-username" style="font-weight: bold; margin-bottom: 15px; font-size: 18px;"></div>
+            
+            <label class="file-upload-label">
+                Изменить фото
+                <input type="file" id="ava-upload" accept="image/*" onchange="updateAvatar(event)">
+            </label>
+            
+            <button onclick="toggleModal('profile-modal')" style="background:#444; margin-top: 15px;">Закрыть</button>
         </div>
     </div>
 
-    <div id="target-profile-modal" class="modal hidden">
-        <div class="modal-content">
-            <h3>Профиль</h3>
-            <img id="target-profile-ava" class="ava-big">
-            <h2 id="target-profile-name">Имя</h2>
-            <p style="color: #7f8c8d; font-size: 12px;">Список друзей скрыт</p>
-            <button onclick="this.parentElement.parentElement.classList.add('hidden')">Назад</button>
-        </div>
-    </div>
-
-    <script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
+    <script src="http://localhost:3000/socket.io/socket.io.js"></script>
     <script src="script.js"></script>
 </body>
 </html>
