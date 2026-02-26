@@ -1,6 +1,6 @@
 const CURRENT_VERSION = "1.0.0";
 // ЗАМЕНИ АДРЕС НИЖЕ НА СВОЙ ИЗ PLAYIT.GG (обязательно с http://)
-const socket = io('http://throughout-exactly.gl.joinmc.link:3000', { reconnectionAttempts: 3, timeout: 5000 });
+const socket = io('http://throughout-exactly.gl.joinmc.link:3000'); // Убери /socket.io/ из конца, если он там был
 
 let myName = "", myAvatar = "", currentTarget = "", currentRoom = "";
 
@@ -22,7 +22,7 @@ socket.on('version_status', (data) => {
             btn.style.marginTop = "20px";
             btn.onclick = () => {
                 // Откроет браузер на твоей странице релизов
-                require('electron').shell.openExternal("https://github.com/ТВОЙ_НИК/MellGram/releases");
+                require('electron').shell.openExternal("https://github.com/pearplee/MellGram/releases");
             };
             document.getElementById('status-screen').appendChild(btn);
         }
