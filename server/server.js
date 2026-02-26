@@ -128,4 +128,4 @@ io.on('connection', (socket) => {
     });
 });
 
-server.listen(3000, () => console.log('Сервер: http://localhost:3000'));
+server.listen(3000, () => console.log('Сервер запущен и слушает порт 3000'));
