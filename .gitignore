@@ -1,0 +1,16 @@
+# Библиотеки (они весят много и их не пушат, так как есть package.json)
+node_modules/
+
+# Папка со сборкой готового .exe (её загружаем только в Releases вручную)
+dist/
+
+# Базы данных (скрываем личные переписки и пароли)
+users.json
+messages.json
+friends.json
+chats.json
+
+# Системные файлы
+.env
+.DS_Store
+Thumbs.db
